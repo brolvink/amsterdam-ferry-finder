@@ -1,6 +1,6 @@
 # Amsterdam Ferry Finder
 
-Fun side project to explore Amsterdam ferries on an interactive map with route and departure details.
+A playful map that tells you when the next ferry leaves in Amsterdam.
 
 Live: https://ferry.bramrolvink.nl
 
