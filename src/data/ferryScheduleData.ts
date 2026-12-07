@@ -43,7 +43,7 @@ const ferryScheduleData: FerryScheduleData = /* BEGIN GENERATED DATA */
   "meta": {
     "source": "https://gvb.nl/en/travel-information/stops-and-timetable (GVB timetable APIs via browser automation)",
     "lastUpdated": "2026-11-17T00:43:43.779Z",
-    "lastChecked": "2026-12-07T15:49:20.549Z",
+    "lastChecked": "2026-12-07T16:13:17.755Z",
     "refreshCadence": "weekly",
     "window": {
       "from": "2026-12-07",
