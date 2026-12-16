@@ -44,6 +44,25 @@ const Index = () => {
     selection?.kind === "station" ? (ferryStations.find((station) => station.id === selection.id) ?? null) : null;
   const favoriteStationId = favorite?.kind === "station" ? favorite.id : null;
 
+  const restoreFocus = useRef<string | null>(null);
+  const closeDetails = useCallback(() => {
+    restoreFocus.current = selectedRoute ? `departures-${selectedRoute.id}` : "departures-heading";
+    close();
+  }, [selectedRoute, close]);
+  useEffect(() => {
+    if (selection || !restoreFocus.current) return;
+    (document.getElementById(restoreFocus.current) ?? document.getElementById("open-departures"))?.focus({ preventScroll: true });
+    restoreFocus.current = null;
+  }, [selection]);
+  useEffect(() => {
+    if (!selectedRoute && !selectedStation) return;
+    function onKey(event: KeyboardEvent) {
+      if (event.key === "Escape" && !event.defaultPrevented) closeDetails();
+    }
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [selectedRoute, selectedStation, closeDetails]);
+
   const handleSetThemeMode = useCallback((mode: ThemeMode) => setStoredThemeMode(mode), [setStoredThemeMode]);
 
   const toggleFavorite = useCallback(
@@ -98,7 +117,7 @@ const Index = () => {
       if (!farAwayNoticeShown.current) {
         farAwayNoticeShown.current = true;
         openNearestWhenReady.current = false;
-        toast("You're a long way from the IJ. Come back when you're closer and we'll tell you if you can make the boat.");
+        toast("You're a long way from the IJ. Come back when you're closer for walking and biking estimates.");
       }
       return;
     }
@@ -192,7 +211,7 @@ const Index = () => {
 
       <HudOverlay
         onSelectRoute={selectRoute}
-        selectedRouteId={selectedRoute?.id ?? null}
+        showDepartures={!selection}
         themeMode={themeMode}
         isNight={isNight}
         onToggleTheme={handleToggleTheme}
@@ -210,7 +229,7 @@ const Index = () => {
           <FerrySchedule
             key={selectedRoute.id}
             route={selectedRoute}
-            onClose={close}
+            onClose={closeDetails}
             isFavorite={selectionEquals(favorite, { kind: "route", id: selectedRoute.id })}
             onToggleFavorite={() => toggleFavorite({ kind: "route", id: selectedRoute.id }, `Ferry ${selectedRoute.code}`)}
           />
@@ -222,7 +241,7 @@ const Index = () => {
           <DockDepartures
             key={selectedStation.id}
             station={selectedStation}
-            onClose={close}
+            onClose={closeDetails}
             userLocation={position}
             isFavorite={selectionEquals(favorite, { kind: "station", id: selectedStation.id })}
             onToggleFavorite={() => toggleFavorite({ kind: "station", id: selectedStation.id }, selectedStation.name)}

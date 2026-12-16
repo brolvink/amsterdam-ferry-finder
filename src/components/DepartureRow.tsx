@@ -1,7 +1,7 @@
 import { Bike, Footprints } from "lucide-react";
 import type { FerryDeparture } from "@/data/ferries";
 import type { CatchVerdict, TravelMode } from "@/lib/geo";
-import { formatCountdown, isBoardingNow } from "@/lib/countdown";
+import { describeSailingTime, formatCountdown } from "@/lib/countdown";
 import { cn } from "@/lib/utils";
 
 export interface DepartureVerdicts {
@@ -10,8 +10,8 @@ export interface DepartureVerdicts {
 }
 
 const VERDICT_WORDS: Record<TravelMode, Record<CatchVerdict, string>> = {
-  walk: { comfortable: "easy walk", hurry: "run!", "too-late": "missed" },
-  bike: { comfortable: "bike it", hurry: "pedal!", "too-late": "missed" },
+  walk: { comfortable: "walk likely", hurry: "tight walk", "too-late": "likely too late" },
+  bike: { comfortable: "bike likely", hurry: "tight ride", "too-late": "likely too late" },
 };
 
 const VERDICT_STYLES: Record<CatchVerdict, string> = {
@@ -42,39 +42,36 @@ interface DepartureRowProps {
   color: string;
   /** Highlights the next boat of the list with a pulsing dot. */
   isNext?: boolean;
-  /** Reads "Boarding now" for sailings within a minute (route card). */
-  friendlyBoarding?: boolean;
+  outsideSample?: boolean;
   verdicts?: DepartureVerdicts | null;
-  /** The first departure the visitor can actually catch. */
+  /** The first estimated option within walking/cycling reach. */
   isCatch?: boolean;
-  /** Tighter layout for the two-column route card. */
-  compact?: boolean;
   /** Position in the list, used to stagger the entrance. */
   index?: number;
 }
 
-/** One sailing: clock time, live countdown and, when location is on, can-I-make-it verdicts. */
+/** One typical departure, with optional walking and cycling estimates. */
 export default function DepartureRow({
   departure,
   color,
   isNext = false,
-  friendlyBoarding = false,
+  outsideSample = false,
   verdicts = null,
   isCatch = false,
-  compact = false,
   index = 0,
 }: DepartureRowProps) {
-  const boarding = isBoardingNow(departure.minutesUntil);
-  const countdown = friendlyBoarding && boarding ? "Boarding now" : formatCountdown(departure.minutesUntil);
+  const countdown = outsideSample ? "outside sample" : departure.dayOffset === 0
+    ? departure.minutesUntil > 0 ? formatCountdown(departure.minutesUntil) : "scheduled now"
+    : "";
   const bothMissed = verdicts?.walk === "too-late" && verdicts.bike === "too-late";
 
   return (
     <li
       className={cn(
         "float-in flex flex-wrap items-center gap-x-2 gap-y-1 rounded-xl py-1.5 text-xs font-medium",
-        compact ? "px-1.5 justify-between" : "px-2.5",
+        "px-2.5",
         isCatch ? "border" : "border border-transparent",
-        bothMissed && "opacity-60",
+
       )}
       style={{
         animationDelay: `${index * 50}ms`,
@@ -82,7 +79,9 @@ export default function DepartureRow({
       }}
       data-catch={isCatch || undefined}
     >
-      <span className={cn("shrink-0 font-bold tabular-nums text-card-foreground", !compact && "w-11")}>{departure.label}</span>
+      <time dateTime={new Date(departure.timestamp).toISOString()} className="shrink-0 font-bold tabular-nums text-card-foreground">
+        {describeSailingTime(departure)}
+      </time>
       <span
         className={cn(
           "inline-flex items-center gap-1 tabular-nums",
@@ -106,9 +105,9 @@ export default function DepartureRow({
                 "inline-flex items-center rounded-full border px-1.5 py-0.5 text-[10px] font-bold leading-none",
                 VERDICT_STYLES["too-late"],
               )}
-              aria-label="Walking and cycling: missed"
+              aria-label="Walking and cycling: likely too late"
             >
-              missed
+              likely too late
             </span>
           ) : (
             <>
@@ -120,7 +119,7 @@ export default function DepartureRow({
       )}
       {isCatch && (
         <span className="basis-full text-[10px] font-bold uppercase tracking-wider text-card-foreground/90">
-          Your boat
+          Earliest likely option
         </span>
       )}
     </li>
