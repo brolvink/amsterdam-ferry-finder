@@ -43,6 +43,7 @@ interface DepartureRowProps {
   /** Highlights the next boat of the list with a pulsing dot. */
   isNext?: boolean;
   outsideSample?: boolean;
+  estimated?: boolean;
   verdicts?: DepartureVerdicts | null;
   /** The first estimated option within walking/cycling reach. */
   isCatch?: boolean;
@@ -56,11 +57,12 @@ export default function DepartureRow({
   color,
   isNext = false,
   outsideSample = false,
+  estimated = false,
   verdicts = null,
   isCatch = false,
   index = 0,
 }: DepartureRowProps) {
-  const countdown = outsideSample ? "outside sample" : departure.dayOffset === 0
+  const countdown = outsideSample ? "outside sample" : estimated ? "estimated" : departure.dayOffset === 0
     ? departure.minutesUntil > 0 ? formatCountdown(departure.minutesUntil) : "scheduled now"
     : "";
   const bothMissed = verdicts?.walk === "too-late" && verdicts.bike === "too-late";

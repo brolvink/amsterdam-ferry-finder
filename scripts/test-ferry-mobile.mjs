@@ -53,9 +53,15 @@ async function exercise(browser, width, height, timezoneId) {
   const f4Title = page.getByRole("heading", { name: "F4 departures" });
   await f4Title.waitFor();
   assert.equal(await f4Title.evaluate((el) => document.activeElement === el), true);
-  await checked(page.getByRole("region", { name: "From Centraal Station to NDSM" }), /23:15.*8 min/);
-  await checked(page.getByRole("region", { name: "From NDSM to Centraal Station" }), /23:30.*23 min.*tomorrow 00:00/);
+  await checked(page.getByRole("region", { name: "From Centraal Station to NDSM" }), /23:15.*(?:8 min|outside sample)/);
+  await checked(page.getByRole("region", { name: "From NDSM to Centraal Station" }), /23:30.*(?:23 min|outside sample).*tomorrow 00:00/);
   assert.match(await page.getByText("Typical scheduled times · not live").innerText(), /not live/);
+  const fromNDSM = page.getByRole("region", { name: "From NDSM to Centraal Station" });
+  assert.equal(await fromNDSM.locator("time:visible").count(), 2);
+  await fromNDSM.getByText("Later sailings").tap();
+  assert.equal(await fromNDSM.locator("time:visible").count(), 4);
+  await checked(fromNDSM, /tomorrow 00:30.*tomorrow 01:00/);
+  await fromNDSM.getByText("Later sailings").tap();
   if (process.env.FERRY_MOBILE_SCREENSHOTS) await page.screenshot({path: `/tmp/ferry-first-detail-${width}.png`});
 
   await page.getByRole("button", { name: "Make Ferry F4 my dock" }).tap();
@@ -68,12 +74,19 @@ async function exercise(browser, width, height, timezoneId) {
 
   await board.getByRole("button", { name: /^F6 / }).tap();
   await checked(page.getByRole("region", { name: "From Pontsteiger to Distelweg" }), /tomorrow 06:37/);
-  await checked(page.getByRole("region", { name: "From Distelweg to Pontsteiger" }), /23:15.*8 min/);
+  const east = page.getByRole("region", { name: "From Distelweg to Pontsteiger" });
+  const west = page.getByRole("region", { name: "From Pontsteiger to Distelweg" });
+  await checked(east, /23:15.*(?:8 min|outside sample)/);
+  assert.equal(await east.getByText("No more scheduled today.").count(), 0);
+  if (!((await west.locator("time").first().locator("..").innerText()).includes("outside sample"))) {
+    await west.getByText("No more scheduled today.").waitFor();
+  }
   await page.getByRole("button", { name: "Close Ferry F6 card" }).tap();
   await board.getByRole("button", { name: "View map" }).tap();
   const open = page.getByRole("button", { name: "Departures ↗" });
   await open.waitFor();
   assert.equal(await board.count(), 0);
+  await page.getByText("Boat icons are illustrative, not live positions.").waitFor();
   await open.tap();
   await board.waitFor();
 
@@ -82,6 +95,7 @@ async function exercise(browser, width, height, timezoneId) {
   await board.getByRole("button", { name: /^F7 / }).tap();
   await page.getByText(/New Year’s Eve: this line finishes earlier/).waitFor();
   assert.equal(await page.getByRole("region", { name: "F7 departures" }).locator("time").count(), 0);
+  assert.equal(await page.getByText("No more scheduled today.").count(), 0);
   assert.equal(await page.getByRole("link", { name: /Holiday changes/ }).getAttribute("href"), "https://www.gvb.nl/en/holidays");
   assert.equal(await page.evaluate(() => window.locationRequests), 0);
   assert.deepEqual(errors, []);

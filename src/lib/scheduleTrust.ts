@@ -1,3 +1,4 @@
+import type { DockDeparturesResult } from "@/data/ferries";
 import { amsterdamDateKey } from "@/data/timetable";
 
 export const GVB_TIMETABLE_URL = "https://www.gvb.nl/en/travel-information/stops-and-timetable";
@@ -28,4 +29,21 @@ export function outsideSampleWindow(window: DateWindow, timestamp: number): bool
   if (!window) return true;
   const day = amsterdamDateKey(timestamp);
   return day < window.from || day > window.to;
+}
+
+
+// Only make a last-boat claim when the ordinary schedule is applicable. The
+// underlying lookup compares civil dates in Amsterdam, including sailings
+// after midnight that belong to yesterday's service day.
+export function noMoreScheduledToday(
+  result: DockDeparturesResult | null,
+  routeCode: string,
+  window: DateWindow,
+  now: number,
+): boolean {
+  const next = result?.next;
+  return Boolean(result?.scheduleSource === "timetable" && !result.hasMoreToday
+    && next && next.dayOffset > 0
+    && !outsideSampleWindow(window, now) && !outsideSampleWindow(window, next.timestamp)
+    && !holidayCaution(routeCode, now) && !holidayCaution(routeCode, next.timestamp));
 }

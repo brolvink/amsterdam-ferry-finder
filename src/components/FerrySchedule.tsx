@@ -4,12 +4,13 @@ import {
   getScheduleMeta,
   getStationForDock,
   type FerryRoute,
+  type FerryDeparture,
 } from "@/data/ferries";
 import CardActions from "@/components/CardActions";
 import ScheduleNotice from "@/components/ScheduleNotice";
 import { useNow } from "@/hooks/useNow";
 import { describeSailingTime, formatCountdown } from "@/lib/countdown";
-import { holidayCaution, outsideSampleWindow } from "@/lib/scheduleTrust";
+import { holidayCaution, noMoreScheduledToday, outsideSampleWindow } from "@/lib/scheduleTrust";
 import { buildShareUrl } from "@/lib/selection";
 
 interface FerryScheduleProps {
@@ -19,11 +20,38 @@ interface FerryScheduleProps {
   onToggleFavorite: () => void;
 }
 
+function SailingRows({
+  times, route, sampleWindow, later = false,
+}: {
+  times: FerryDeparture[]; route: FerryRoute; sampleWindow: ReturnType<typeof getScheduleMeta>["window"]; later?: boolean;
+}) {
+  return (
+    <ul className="mt-1 text-xs text-card-foreground space-y-1">
+      {times.map((departure, i) => {
+        const exception = holidayCaution(route.code, departure.timestamp);
+        const outside = outsideSampleWindow(sampleWindow, departure.timestamp);
+        return (
+          <li key={departure.timestamp} className="flex items-baseline flex-wrap gap-x-2">
+            {!later && <span className="font-semibold">{i === 0 ? "Next" : "Then"}</span>}
+            {exception ? <span>Holiday service: check GVB.</span> : <>
+              <time dateTime={new Date(departure.timestamp).toISOString()} className="tabular-nums font-bold">{describeSailingTime(departure)}</time>
+              {outside ? <span className="text-muted-foreground">outside sample</span> : route.scheduleSource === "timetable" && departure.dayOffset === 0 && (
+                <span className="text-muted-foreground">{departure.minutesUntil > 0 ? formatCountdown(departure.minutesUntil) : "scheduled now"}</span>
+              )}
+            </>}
+          </li>
+        );
+      })}
+    </ul>
+  );
+}
+
 export default function FerrySchedule({ route, onClose, isFavorite, onToggleFavorite }: FerryScheduleProps) {
   const now = useNow(10_000);
   const title = useRef<HTMLHeadingElement>(null);
   const { window: sampleWindow } = getScheduleMeta();
-  const caution = holidayCaution(route.code, now);
+  const offline = route.status === "offline";
+  const caution = offline ? null : holidayCaution(route.code, now);
   useEffect(() => { title.current?.focus({ preventScroll: true }); }, []);
 
   return (
@@ -44,36 +72,32 @@ export default function FerrySchedule({ route, onClose, isFavorite, onToggleFavo
         />
       </div>
       <div className="p-3 space-y-2.5">
-        <ScheduleNotice now={now} estimated={route.scheduleSource === "estimated"} caution={caution} />
+        <ScheduleNotice now={now} estimated={route.scheduleSource === "estimated"} offline={offline} caution={caution} />
         {route.docks.map((dock, index) => {
           const other = route.docks[index === 0 ? 1 : 0];
           const origin = getStationForDock(dock.id)?.name ?? dock.name;
           const destination = getStationForDock(other.id)?.name ?? other.name;
-          const times = getDockDepartures(route.id, dock.id, { now, count: 2, horizonMinutes: 9 * 24 * 60 })?.departures ?? [];
+          const result = getDockDepartures(route.id, dock.id, { now, count: 4, horizonMinutes: 9 * 24 * 60 });
+          const times = result?.departures ?? [];
+          const noMoreToday = !offline && noMoreScheduledToday(result, route.code, sampleWindow, now);
           return (
             <section key={dock.id} aria-label={`From ${origin} to ${destination}`} className="rounded-xl border border-border/70 bg-muted/25 px-2.5 py-2">
               <h3 className="text-sm font-bold text-card-foreground leading-snug">
                 From {origin} <span aria-hidden="true">→</span><span className="sr-only"> to </span> {destination}
               </h3>
-              {caution ? <p className="mt-1 text-xs text-muted-foreground">Check GVB for this direction.</p> : times.length ? (
-                <ul className="mt-1 text-xs text-card-foreground space-y-1">
-                  {times.map((departure, i) => {
-                    const exception = holidayCaution(route.code, departure.timestamp);
-                    const outside = outsideSampleWindow(sampleWindow, departure.timestamp);
-                    return (
-                      <li key={departure.timestamp} className="flex items-baseline flex-wrap gap-x-2">
-                        <span className="font-semibold">{i === 0 ? "Next" : "Then"}</span>
-                        {exception ? <span>Holiday service: check GVB.</span> : <>
-                          <time dateTime={new Date(departure.timestamp).toISOString()} className="tabular-nums font-bold">{describeSailingTime(departure)}</time>
-                          {outside ? <span className="text-muted-foreground">outside sample</span> : departure.dayOffset === 0 && (
-                            <span className="text-muted-foreground">{departure.minutesUntil > 0 ? formatCountdown(departure.minutesUntil) : "scheduled now"}</span>
-                          )}
-                        </>}
-                      </li>
-                    );
-                  })}
-                </ul>
-              ) : <p className="mt-1 text-xs text-muted-foreground">No upcoming times in this timetable.</p>}
+              {noMoreToday && <p className="mt-1 text-xs font-semibold">No more scheduled today.</p>}
+              {offline ? <p className="mt-1 text-xs">Saved timetable marks this route out of service. Check GVB.</p>
+                : caution ? <p className="mt-1 text-xs text-muted-foreground">Check GVB for this direction.</p> : times.length ? (
+                  <>
+                    <SailingRows times={times.slice(0, 2)} route={route} sampleWindow={sampleWindow} />
+                    {times.length > 2 && (
+                      <details className="mt-1">
+                        <summary className="min-h-8 content-center cursor-pointer text-xs underline underline-offset-2">Later sailings</summary>
+                        <SailingRows times={times.slice(2)} route={route} sampleWindow={sampleWindow} later />
+                      </details>
+                    )}
+                  </>
+                ) : <p className="mt-1 text-xs text-muted-foreground">Schedule unavailable here. Check GVB.</p>}
             </section>
           );
         })}

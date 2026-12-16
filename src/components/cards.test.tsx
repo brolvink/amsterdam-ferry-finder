@@ -74,6 +74,7 @@ describe("cards", () => {
     const tomorrow = fromNDSM.getByText("tomorrow 00:00");
     expect(tomorrow.getAttribute("datetime")).toBe("2026-12-16T23:00:00.000Z");
     expect(screen.getByText("Typical scheduled times · not live")).toBeTruthy();
+    expect(screen.getByText(/Delays and cancellations aren’t shown/)).toBeTruthy();
     expect(screen.queryByText(/Smooth Sailing|Boarding now|Running Late/)).toBeNull();
     expect(screen.getByRole("button", { name: /Remove .* as my dock/ }).getAttribute("aria-pressed")).toBe("true");
   });
@@ -84,9 +85,31 @@ describe("cards", () => {
     render(<FerrySchedule route={route} onClose={noop} isFavorite={false} onToggleFavorite={noop} />);
     const west = within(screen.getByRole("region", { name: "From Pontsteiger to Distelweg" }));
     const east = within(screen.getByRole("region", { name: "From Distelweg to Pontsteiger" }));
+    expect(west.getByText("No more scheduled today.")).toBeTruthy();
     expect(west.getByText(/tomorrow 06:37/)).toBeTruthy();
+    expect(east.queryByText("No more scheduled today.")).toBeNull();
     expect(east.getByText("23:15")).toBeTruthy();
     expect(east.getByText("8 min")).toBeTruthy();
+  });
+
+  it("keeps a direction-specific last-boat notice on dock panels", () => {
+    vi.setSystemTime(new Date("2026-12-16T22:07:00Z"));
+    const station = ferryStations.find(({ id }) => id === "pontsteiger")!;
+    render(<DockDepartures station={station} userLocation={null} onClose={noop} isFavorite={false} onToggleFavorite={noop} />);
+    const f6 = within(screen.getByRole("region", { name: /^F6 to/ }));
+    const f7 = within(screen.getByRole("region", { name: /^F7 to/ }));
+    expect(f6.getByText("No more scheduled today.")).toBeTruthy();
+    expect(f6.getByText(/Next typical departure tomorrow 06:37/)).toBeTruthy();
+    expect(f7.queryByText("No more scheduled today.")).toBeNull();
+  });
+
+  it("does not say last boat when a timetable is unavailable", () => {
+    vi.setSystemTime(new Date("2026-12-16T22:07:00Z"));
+    vi.spyOn(ferryData, "getDockDepartures").mockReturnValue(null);
+    const route = ferryRoutes.find(({ code }) => code === "F6")!;
+    render(<FerrySchedule route={route} onClose={noop} isFavorite={false} onToggleFavorite={noop} />);
+    expect(screen.getAllByText(/Schedule unavailable here/)).toHaveLength(2);
+    expect(screen.queryByText(/No more scheduled today|out of service/)).toBeNull();
   });
 
   it("does not display usual times on a GVB exception", () => {
@@ -96,6 +119,7 @@ describe("cards", () => {
     expect(screen.getByText(/New Year’s Eve: this line finishes earlier/)).toBeTruthy();
     expect(screen.getByRole("link", { name: /Holiday changes/ }).getAttribute("href")).toBe("https://www.gvb.nl/en/holidays");
     expect(container.querySelectorAll("time")).toHaveLength(0);
+    expect(screen.queryByText("No more scheduled today.")).toBeNull();
   });
 
   it("recognizes the holiday by the departure's Amsterdam date, even before midnight", () => {

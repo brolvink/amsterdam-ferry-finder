@@ -209,11 +209,16 @@ export default function HudOverlay({
           <p className="px-2 pt-1.5 pb-0.5 text-[11px] text-amber-100/75">Boat icons are illustrative, not live positions.</p>
         </section>
       )}
-      {showDepartures && !boardOpen && (
-        <button id="open-departures" type="button" onClick={toggleBoard}
-          className="pointer-events-auto wood-panel-dark mt-2.5 self-end min-h-11 px-4 font-display font-bold text-amber-50">
-          Departures ↗
-        </button>
+      {(!boardOpen || !showDepartures) && (
+        <div className="mt-2.5 self-end flex flex-col items-end gap-1">
+          {showDepartures && (
+            <button id="open-departures" type="button" onClick={toggleBoard}
+              className="pointer-events-auto wood-panel-dark min-h-11 px-4 font-display font-bold text-amber-50">
+              Departures ↗
+            </button>
+          )}
+          <p className="wood-panel-dark px-2 py-1 text-[11px] text-amber-100/85">Boat icons are illustrative, not live positions.</p>
+        </div>
       )}
 
     </div>
