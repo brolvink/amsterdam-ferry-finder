@@ -46,7 +46,7 @@ The updater opens `https://gvb.nl/en/travel-information/stops-and-timetable` in 
 - Requests are retried. After a 403, the updater reloads the page before retrying.
 - If a route fails or returns implausible data, that route keeps its existing data and any independently verified check date and window. A retained line without that provenance is not treated as verified.
 - If every route fails, the script writes nothing and exits non-zero.
-- `meta.lastChecked` is updated on every successful run. `meta.lastUpdated` changes only when the timetable content changes.
+- `meta.lastChecked` is updated only when every line refreshes. `meta.lastUpdated` changes only when the timetable content changes.
 
 GitHub Actions workflow: `.github/workflows/ferry-schedule-refresh.yml` (Mondays 04:00 UTC, plus manual dispatch). A successful line advances its own `routeChecks` entry, so the run commits. The board-wide `lastChecked` and common window advance only if every line succeeds. These commits keep the schedule active while at least one line continues to refresh. If it was disabled anyway, re-enable it under Actions → Refresh Ferry Schedule.
 
