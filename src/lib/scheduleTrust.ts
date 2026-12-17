@@ -1,4 +1,4 @@
-import type { DockDeparturesResult } from "@/data/ferries";
+import type { DockDeparturesResult, FerryDeparture } from "@/data/ferries";
 import { amsterdamDateKey } from "@/data/timetable";
 
 export const GVB_TIMETABLE_URL = "https://www.gvb.nl/en/travel-information/stops-and-timetable";
@@ -9,7 +9,10 @@ const earlyFinish = new Set(["F1", "F2", "F6", "F7"]);
 // Official GVB festive-season notice for 2026–27. Do not copy ordinary
 // weekday times into an exception or infer a last sailing from this notice.
 export function holidayCaution(routeCode: string, timestamp: number): string | null {
-  const date = amsterdamDateKey(timestamp);
+  return holidayCautionOnDate(routeCode, amsterdamDateKey(timestamp));
+}
+
+function holidayCautionOnDate(routeCode: string, date: string): string | null {
   if (date === "2026-12-25" || date === "2026-12-26") {
     return "Christmas timetable: GVB uses Saturday times.";
   }
@@ -25,10 +28,24 @@ export function holidayCaution(routeCode: string, timestamp: number): string | n
 
 type DateWindow = { from: string; to: string } | undefined;
 
+function outsideSampleDay(window: DateWindow, day: string): boolean {
+  return !window || day < window.from || day > window.to;
+}
+
 export function outsideSampleWindow(window: DateWindow, timestamp: number): boolean {
-  if (!window) return true;
-  const day = amsterdamDateKey(timestamp);
-  return day < window.from || day > window.to;
+  return outsideSampleDay(window, amsterdamDateKey(timestamp));
+}
+
+// A leg after midnight may have been stored under the previous service date.
+// Both dates must be sampled and free of known exceptions before implying confidence.
+type DepartureDates = Pick<FerryDeparture, "timestamp" | "serviceDateKey">;
+
+export function outsideDepartureSample(window: DateWindow, departure: DepartureDates): boolean {
+  return outsideSampleWindow(window, departure.timestamp) || outsideSampleDay(window, departure.serviceDateKey);
+}
+
+export function departureHolidayCaution(routeCode: string, departure: DepartureDates): string | null {
+  return holidayCaution(routeCode, departure.timestamp) ?? holidayCautionOnDate(routeCode, departure.serviceDateKey);
 }
 
 
@@ -44,6 +61,6 @@ export function noMoreScheduledToday(
   const next = result?.next;
   return Boolean(result?.scheduleSource === "timetable" && !result.hasMoreToday
     && next && next.dayOffset > 0
-    && !outsideSampleWindow(window, now) && !outsideSampleWindow(window, next.timestamp)
-    && !holidayCaution(routeCode, now) && !holidayCaution(routeCode, next.timestamp));
+    && !outsideSampleWindow(window, now) && !outsideDepartureSample(window, next)
+    && !holidayCaution(routeCode, now) && !departureHolidayCaution(routeCode, next));
 }

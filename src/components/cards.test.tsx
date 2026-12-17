@@ -47,6 +47,36 @@ describe("cards", () => {
     expect(seen).toContain("f6");
   });
 
+  it("labels the first sample date’s F3 carry-in as typical, never a confident countdown or catch verdict", () => {
+    vi.setSystemTime(new Date("2026-12-13T23:01:00Z"));
+    const route = ferryRoutes.find(({ code }) => code === "F3")!;
+    const station = ferryStations.find(({ id }) => id === "cs")!;
+    render(<FerrySchedule route={route} onClose={noop} isFavorite={false} onToggleFavorite={noop} />);
+    render(<DockDepartures station={station} userLocation={{lat: station.lat, lng: station.lng, accuracy: 10}} onClose={noop} isFavorite={false} onToggleFavorite={noop} />);
+    const direction = within(screen.getByRole("region", { name: "From Centraal Station to Buiksloterweg" }));
+    const dock = within(screen.getByRole("region", { name: "F3 to Buiksloterweg" }));
+    for (const perspective of [direction, dock]) {
+      const row = perspective.getByText("00:06").closest("li")!;
+      const copy = within(row);
+      expect(copy.getByText("outside sample")).toBeTruthy();
+      expect(copy.queryByText("5 min")).toBeNull();
+      expect(copy.queryByLabelText(/^Walking:/)).toBeNull();
+    }
+  });
+
+  it("labels a dock's longer-horizon fallback outside the line's sample", () => {
+    vi.setSystemTime(new Date("2026-12-16T22:07:00Z"));
+    vi.mocked(ferryData.getScheduleMeta).mockImplementation((routeId) => ({
+      ...{ source: "fixture", lastUpdated: "2026-12-14T20:15:12.675Z", refreshCadence: "weekly" },
+      window: { from: "2026-12-14", to: routeId === "f4" ? "2026-12-16" : "2027-01-03" },
+    }));
+    const station = ferryStations.find(({ id }) => id === "pontsteiger")!;
+    render(<DockDepartures station={station} userLocation={null} onClose={noop} isFavorite={false} onToggleFavorite={noop} />);
+    const f6 = within(screen.getByRole("region", { name: /^F6 to/ }));
+    expect(f6.getByText(/Next typical departure tomorrow 06:37 \(outside sample; check GVB\)/)).toBeTruthy();
+    expect(f6.queryByText("No more scheduled today.")).toBeNull();
+  });
+
   it("shows verdicts and an explicitly tentative departure when the visitor is near", () => {
     vi.setSystemTime(new Date("2026-12-16T10:00:00Z"));
     const station = ferryStations.find((candidate) => candidate.id === "buik");

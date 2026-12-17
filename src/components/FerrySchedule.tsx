@@ -10,7 +10,7 @@ import CardActions from "@/components/CardActions";
 import ScheduleNotice from "@/components/ScheduleNotice";
 import { useNow } from "@/hooks/useNow";
 import { describeSailingTime, formatCountdown } from "@/lib/countdown";
-import { holidayCaution, noMoreScheduledToday, outsideSampleWindow } from "@/lib/scheduleTrust";
+import { departureHolidayCaution, holidayCaution, noMoreScheduledToday, outsideDepartureSample } from "@/lib/scheduleTrust";
 import { buildShareUrl } from "@/lib/selection";
 
 interface FerryScheduleProps {
@@ -28,8 +28,8 @@ function SailingRows({
   return (
     <ul className="mt-1 text-xs text-card-foreground space-y-1">
       {times.map((departure, i) => {
-        const exception = holidayCaution(route.code, departure.timestamp);
-        const outside = outsideSampleWindow(sampleWindow, departure.timestamp);
+        const exception = departureHolidayCaution(route.code, departure);
+        const outside = outsideDepartureSample(sampleWindow, departure);
         return (
           <li key={departure.timestamp} className="flex items-baseline flex-wrap gap-x-2">
             {!later && <span className="font-semibold">{i === 0 ? "Next" : "Then"}</span>}
