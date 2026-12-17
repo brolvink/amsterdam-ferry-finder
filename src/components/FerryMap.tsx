@@ -283,15 +283,15 @@ function buildFerryTooltip(route: FerryRoute, position: FerryPosition): HTMLElem
   code.style.color = route.color;
   code.textContent = route.code;
 
-  const line2 = position.isDocked ? `At dock: ${destination}` : `Sailing to ${destination}`;
-  const line3 = `⏱ ${position.isDocked ? "At dock" : `Arrives in ${position.eta} min`} · ${position.speed.toFixed(1)} kn`;
+  const line2 = `Direction: ${destination}`;
+  const line3 = "Illustrative position · not live";
 
   root.append(code, document.createElement("br"), line2, document.createElement("br"), line3);
   return root;
 }
 
 function getFerryTooltipKey(route: FerryRoute, position: FerryPosition): string {
-  return `${route.id}|${position.direction}|${position.isDocked ? "d" : `s${position.eta}`}|${position.speed.toFixed(1)}`;
+  return `${route.id}|${position.direction}`;
 }
 
 interface FerryMarkerEntry {

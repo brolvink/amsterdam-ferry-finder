@@ -1,4 +1,4 @@
-import { useCallback, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Moon, Sun, WifiOff, Wind } from "lucide-react";
 import { AMSTERDAM_TIME_ZONE, ferryRoutes, formatAmsterdamTime } from "@/data/ferries";
 import type { FerryRoute, FerryStation } from "@/data/ferries";
@@ -22,7 +22,7 @@ const dateFormatter = new Intl.DateTimeFormat("nl-NL", {
 
 interface HudOverlayProps {
   onSelectRoute: (route: FerryRoute) => void;
-  selectedRouteId: string | null;
+  showDepartures: boolean;
   themeMode: "auto" | "day" | "night";
   isNight: boolean;
   onToggleTheme: () => void;
@@ -35,7 +35,7 @@ interface HudOverlayProps {
 
 export default function HudOverlay({
   onSelectRoute,
-  selectedRouteId,
+  showDepartures,
   themeMode,
   isNight,
   onToggleTheme,
@@ -47,8 +47,18 @@ export default function HudOverlay({
 }: HudOverlayProps) {
   const now = useNow(10_000);
   const isOnline = useOnlineStatus();
-  const [wobbleRouteId, setWobbleRouteId] = useState<string | null>(null);
   const audioCtxRef = useRef<AudioContext | null>(null);
+  const [boardOpen, setBoardOpen] = useState(true);
+  const moveFocus = useRef(false);
+  useEffect(() => {
+    if (!moveFocus.current) return;
+    document.getElementById(boardOpen ? "departures-heading" : "open-departures")?.focus({ preventScroll: true });
+    moveFocus.current = false;
+  }, [boardOpen]);
+  const toggleBoard = () => {
+    moveFocus.current = true;
+    setBoardOpen((open) => !open);
+  };
   const {
     data: weather,
     isLoading: weatherLoading,
@@ -105,15 +115,13 @@ export default function HudOverlay({
   }, []);
 
   const handleRouteClick = useCallback((route: FerryRoute) => {
-    setWobbleRouteId(route.id);
-    window.setTimeout(() => setWobbleRouteId((current) => (current === route.id ? null : current)), 320);
     playRouteClickSound();
     onSelectRoute(route);
   }, [onSelectRoute, playRouteClickSound]);
 
   return (
-    <div className="pointer-events-none absolute inset-0 z-[1000] flex flex-col p-3 md:p-4 overflow-hidden">
-      <div className="mb-auto flex flex-col items-end">
+    <div className="pointer-events-none absolute inset-0 z-[1000] flex flex-col p-3 md:p-4 overflow-y-auto overflow-x-hidden">
+      <div className="shrink-0 flex flex-col items-end">
         {/* Top bar */}
         <div className="pointer-events-auto wood-panel-dark px-3 py-2 md:px-5 md:py-3 w-full md:w-fit">
           <div className="flex items-start justify-between gap-2 md:gap-4">
@@ -178,7 +186,7 @@ export default function HudOverlay({
               role="status"
             >
               <WifiOff size={13} aria-hidden="true" />
-              Offline — timetable still works
+              Offline · cached timetable
             </span>
           )}
           <NearMeControl status={nearMeStatus} nearest={nearest} onNearMe={onNearMe} onTurnOff={onTurnOffNearMe} />
@@ -186,27 +194,33 @@ export default function HudOverlay({
         </div>
       </div>
 
-      {/* Bottom bar */}
-      <div className="flex items-end justify-end mt-6 md:mt-auto gap-2">
-        {/* Route list — like AC inventory slots */}
-        <div className="pointer-events-auto flex flex-col gap-1.5 w-full md:w-[210px] md:max-w-[210px] md:items-end">
-          <p className="text-amber-100/60 text-[9px] font-bold tracking-widest uppercase md:hidden px-1 text-right">
-            Ferry lines
-          </p>
-          <div className="flex md:flex-col justify-start gap-2 md:gap-1.5 overflow-x-auto md:overflow-y-auto no-scrollbar pb-1 md:pb-0 scroll-smooth px-0.5 w-full">
-            {sortedFerryRoutes.map((route) => (
-              <RouteSlot
-                key={route.id}
-                route={route}
-                now={now}
-                isSelected={selectedRouteId === route.id}
-                isWobbling={wobbleRouteId === route.id}
-                onSelect={handleRouteClick}
-              />
-            ))}
+      {showDepartures && boardOpen && (
+        <section aria-labelledby="departures-heading" className="pointer-events-auto wood-panel-dark mt-2.5 md:mt-3 self-end shrink-0 w-full md:w-[20rem] px-2 py-1.5 text-amber-50">
+          <div className="flex items-baseline justify-between gap-2 px-2 py-1">
+            <h2 id="departures-heading" tabIndex={-1} className="font-display font-bold text-base">Departures</h2>
+            <button type="button" onClick={toggleBoard}
+              className="rounded px-2 min-h-11 text-xs font-semibold underline underline-offset-2 focus-visible:outline focus-visible:outline-2 focus-visible:outline-amber-200">
+              View map
+            </button>
           </div>
+          <div className="divide-y divide-amber-100/15">{sortedFerryRoutes.map((route) => (
+            <RouteSlot key={route.id} route={route} onSelect={handleRouteClick} />
+          ))}</div>
+          <p className="px-2 pt-1.5 pb-0.5 text-[11px] text-amber-100/75">Boat icons are illustrative, not live positions.</p>
+        </section>
+      )}
+      {(!boardOpen || !showDepartures) && (
+        <div className="mt-2.5 self-end flex flex-col items-end gap-1">
+          {showDepartures && (
+            <button id="open-departures" type="button" onClick={toggleBoard}
+              className="pointer-events-auto wood-panel-dark min-h-11 px-4 font-display font-bold text-amber-50">
+              Departures ↗
+            </button>
+          )}
+          <p className="wood-panel-dark px-2 py-1 text-[11px] text-amber-100/85">Boat icons are illustrative, not live positions.</p>
         </div>
-      </div>
+      )}
+
     </div>
 
   );

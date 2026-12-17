@@ -1,8 +1,9 @@
-import { useMemo } from "react";
+import { useEffect, useMemo, useRef } from "react";
 import { Anchor, Navigation } from "lucide-react";
 import {
   ferryRoutes,
   getDockDepartures,
+  getScheduleMeta,
   getStationForDock,
   type DockDeparturesResult,
   type FerryRoute,
@@ -11,9 +12,11 @@ import {
 import CardActions from "@/components/CardActions";
 import DepartureRow, { type DepartureVerdicts } from "@/components/DepartureRow";
 import StationVerdictNote from "@/components/StationVerdictNote";
+import ScheduleNotice from "@/components/ScheduleNotice";
 import { useNow } from "@/hooks/useNow";
 import type { UserLocation } from "@/hooks/useUserLocation";
-import { describeNextSailing } from "@/lib/countdown";
+import { describeSailingTime } from "@/lib/countdown";
+import { holidayCaution, noMoreScheduledToday, outsideSampleWindow } from "@/lib/scheduleTrust";
 import { findNearestStation, getCatchVerdict, type NearestStation } from "@/lib/geo";
 import { buildShareUrl } from "@/lib/selection";
 
@@ -60,6 +63,10 @@ export default function DockDepartures({
   onToggleFavorite,
 }: DockDeparturesProps) {
   const now = useNow(10_000);
+  const title = useRef<HTMLHeadingElement>(null);
+  const sampleWindow = getScheduleMeta().window;
+  useEffect(() => { title.current?.focus({ preventScroll: true }); }, []);
+
   const blocks = useMemo(() => getBlocks(station, now), [station, now]);
 
   // Verdicts only make sense when the visitor is within reach of this station.
@@ -80,11 +87,11 @@ export default function DockDepartures({
             <Anchor size={12} className="text-accent-foreground drop-shadow-sm" aria-hidden="true" />
           </div>
           <div className="flex flex-col min-w-0">
-            <h3 className="font-display text-[15px] leading-none font-bold tracking-wide text-card-foreground truncate">
+            <h2 ref={title} tabIndex={-1} className="font-display text-[15px] leading-none font-bold tracking-wide text-card-foreground">
               {station.name}
-            </h3>
+            </h2>
             <span className="text-[10px] uppercase tracking-widest mt-0.5 font-bold text-muted-foreground/80">
-              Bell Board
+              Dock departures
             </span>
           </div>
         </div>
@@ -97,16 +104,24 @@ export default function DockDepartures({
         />
       </div>
 
-      {travel && <StationVerdictNote info={travel} />}
-
-      <div className="p-3.5 space-y-3 flex-1 overflow-y-auto no-scrollbar">
+      <div className="p-3.5 space-y-3 flex-1 overflow-y-auto">
+        <ScheduleNotice now={now} />
+        {travel && <StationVerdictNote info={travel} />}
         {blocks.map(({ route, dockId, destination, result }) => {
-          const catchIndex = travel
-            ? result.departures.findIndex((departure) => {
+          const currentCaution = holidayCaution(route.code, now);
+          const offline = route.status === "offline";
+          const estimated = result.scheduleSource === "estimated";
+          const reachEstimate = !estimated && !offline && !currentCaution && !outsideSampleWindow(sampleWindow, now) ? travel : null;
+          const noMoreToday = !offline && noMoreScheduledToday(result, route.code, sampleWindow, now);
+          const departures = result.departures.filter((departure) => !holidayCaution(route.code, departure.timestamp));
+          const missingHolidayTimes = departures.length !== result.departures.length;
+          const catchIndex = reachEstimate
+            ? departures.findIndex((departure) => {
+                if (outsideSampleWindow(sampleWindow, departure.timestamp)) return false;
                 const ms = departure.timestamp - now;
                 return (
-                  getCatchVerdict(ms, travel.walkMinutes) !== "too-late" ||
-                  getCatchVerdict(ms, travel.bikeMinutes) !== "too-late"
+                  getCatchVerdict(ms, reachEstimate.walkMinutes) !== "too-late" ||
+                  getCatchVerdict(ms, reachEstimate.bikeMinutes) !== "too-late"
                 );
               })
             : -1;
@@ -137,14 +152,20 @@ export default function DockDepartures({
               </div>
 
               <div className="relative z-10">
-                {result.departures.length > 0 ? (
+                {noMoreToday && <p className="mb-1 text-xs font-semibold">No more scheduled today.</p>}
+                {offline ? (
+                  <p className="text-xs font-semibold">Saved timetable marks this route out of service. Check GVB.</p>
+                ) : currentCaution ? (
+                  <p className="text-xs font-semibold">{currentCaution} Check GVB; usual times are hidden.</p>
+                ) : departures.length > 0 ? (
                   <ul className="space-y-0.5">
-                    {result.departures.map((departure, i) => {
+                    {departures.map((departure, i) => {
                       const ms = departure.timestamp - now;
-                      const verdicts: DepartureVerdicts | null = travel
+                      const outside = outsideSampleWindow(sampleWindow, departure.timestamp);
+                      const verdicts: DepartureVerdicts | null = reachEstimate && !outside
                         ? {
-                            walk: getCatchVerdict(ms, travel.walkMinutes),
-                            bike: getCatchVerdict(ms, travel.bikeMinutes),
+                            walk: getCatchVerdict(ms, reachEstimate.walkMinutes),
+                            bike: getCatchVerdict(ms, reachEstimate.bikeMinutes),
                           }
                         : null;
                       return (
@@ -155,6 +176,8 @@ export default function DockDepartures({
                           isNext={i === 0}
                           verdicts={verdicts}
                           isCatch={i === catchIndex}
+                          outsideSample={outside}
+                          estimated={estimated}
                           index={i}
                         />
                       );
@@ -162,10 +185,15 @@ export default function DockDepartures({
                   </ul>
                 ) : (
                   <p className="rounded-lg border border-border/60 bg-background/20 px-2.5 py-2 text-xs font-semibold text-muted-foreground">
-                    {describeNextSailing(result.next)}
+                    {!result.next ? "Schedule unavailable here. Check GVB."
+                      : holidayCaution(route.code, result.next.timestamp) ? "Holiday service: check GVB."
+                        : `${estimated ? "Next estimated departure" : "Next typical departure"} ${describeSailingTime(result.next)}.`}
                   </p>
                 )}
-                {result.scheduleSource === "estimated" && (
+                {!currentCaution && missingHolidayTimes && departures.length > 0 && (
+                  <p className="text-xs font-semibold">Later times may follow a holiday timetable. Check GVB.</p>
+                )}
+                {!offline && estimated && (
                   <p className="mt-1.5 text-[10px] text-muted-foreground">Estimated times, based on the usual rhythm.</p>
                 )}
               </div>

@@ -470,7 +470,9 @@ export function getDockDepartures(
   const horizonMinutes = Number.isFinite(options.horizonMinutes) && options.horizonMinutes >= 0 ? options.horizonMinutes : 180;
   const horizonMs = nowMs + horizonMinutes * MINUTE_MS;
 
-  const raw = findUpcomingDepartures(runtime.weeks[side], nowMs, count);
+  // An explicit out-of-service status takes precedence over both stored times
+  // and a synthesized frequency estimate.
+  const raw = runtime.route.status === "offline" ? [] : findUpcomingDepartures(runtime.weeks[side], nowMs, count);
   const all = raw.map((departure) => makeDeparture(runtime, side, departure.utcMs, nowMs));
   const next = all[0] ?? null;
 
@@ -513,6 +515,9 @@ export function isRouteInService(routeId: string, now?: Date | number): boolean 
 export function getRouteServiceStatus(routeId: string, now?: Date | number): RouteServiceStatus | null {
   const runtime = runtimeById.get(routeId);
   if (!runtime) return null;
+  if (runtime.route.status === "offline") {
+    return { routeId, inService: false, status: "offline", next: null };
+  }
   const nowMs = toMs(now);
   const inService = isRouteInService(routeId, nowMs);
   let next: FerryDeparture | null = null;
@@ -523,7 +528,7 @@ export function getRouteServiceStatus(routeId: string, now?: Date | number): Rou
   return {
     routeId,
     inService,
-    status: runtime.route.status === "offline" ? "offline" : inService ? runtime.route.status : "out-of-service",
+    status: inService ? runtime.route.status : "out-of-service",
     next,
   };
 }
