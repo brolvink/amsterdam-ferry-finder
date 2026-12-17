@@ -21,6 +21,8 @@ const dateFormatter = new Intl.DateTimeFormat("nl-NL", {
 });
 
 interface HudOverlayProps {
+  onOpenMap?: () => void;
+  weatherEnabled?: boolean;
   onSelectRoute: (route: FerryRoute) => void;
   showDepartures: boolean;
   themeMode: "auto" | "day" | "night";
@@ -34,6 +36,7 @@ interface HudOverlayProps {
 }
 
 export default function HudOverlay({
+  onOpenMap, weatherEnabled = false,
   onSelectRoute,
   showDepartures,
   themeMode,
@@ -56,6 +59,7 @@ export default function HudOverlay({
     moveFocus.current = false;
   }, [boardOpen]);
   const toggleBoard = () => {
+    if (boardOpen) onOpenMap?.();
     moveFocus.current = true;
     setBoardOpen((open) => !open);
   };
@@ -63,7 +67,7 @@ export default function HudOverlay({
     data: weather,
     isLoading: weatherLoading,
     isError: weatherError,
-  } = useAmsterdamWeather();
+  } = useAmsterdamWeather(weatherEnabled);
 
   // Amsterdam time for every visitor, whatever their own time zone.
   const timeStr = formatAmsterdamTime(now);

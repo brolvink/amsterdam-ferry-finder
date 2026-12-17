@@ -45,7 +45,7 @@ async function exercise(browser, width, height, timezoneId) {
   }
   assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true);
   assert.equal(await page.evaluate(() => window.locationRequests), 0);
-  assert(await page.locator(".leaflet-container").count(), "Map missing");
+  assert.equal(await page.locator(".leaflet-container").count(), 0, "Board eagerly mounts map");
   if (process.env.FERRY_MOBILE_SCREENSHOTS) await page.screenshot({path: `/tmp/ferry-first-board-${width}.png`});
 
   const f4 = board.getByRole("button", { name: /^F4 / });
@@ -83,6 +83,7 @@ async function exercise(browser, width, height, timezoneId) {
   }
   await page.getByRole("button", { name: "Close Ferry F6 card" }).tap();
   await board.getByRole("button", { name: "View map" }).tap();
+  await page.locator(".leaflet-container").waitFor();
   const open = page.getByRole("button", { name: "Departures ↗" });
   await open.waitFor();
   assert.equal(await board.count(), 0);
