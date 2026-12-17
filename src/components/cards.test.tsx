@@ -28,6 +28,25 @@ describe("cards", () => {
     expect(screen.getByRole("region", { name: /^F4 to/ })).toBeTruthy();
   });
 
+  it("does not use a freshly checked line to give confidence for another line at the same dock", () => {
+    vi.setSystemTime(new Date("2026-12-16T22:07:00Z"));
+    const station = ferryStations.find(({ id }) => id === "pontsteiger")!;
+    const original = ferryData.getScheduleMeta();
+    const seen: Array<string | undefined> = [];
+    vi.mocked(ferryData.getScheduleMeta).mockImplementation((routeId) => {
+      seen.push(routeId);
+      return routeId === "f4" ? { ...original, window: undefined, lastChecked: undefined } : original;
+    });
+    render(<DockDepartures station={station} userLocation={{lat: station.lat, lng: station.lng, accuracy: 10}} onClose={noop} isFavorite={false} onToggleFavorite={noop} />);
+    const retained = within(screen.getByRole("region", { name: /^F6 to/ }));
+    const fresh = within(screen.getByRole("region", { name: /^F7 to/ }));
+    expect(retained.queryByText("No more scheduled today.")).toBeNull();
+    expect(retained.queryByLabelText(/^Walking:/)).toBeNull();
+    expect(fresh.queryAllByLabelText(/^Walking:/).length).toBeGreaterThan(0);
+    expect(seen).toContain("f4");
+    expect(seen).toContain("f6");
+  });
+
   it("shows verdicts and an explicitly tentative departure when the visitor is near", () => {
     vi.setSystemTime(new Date("2026-12-16T10:00:00Z"));
     const station = ferryStations.find((candidate) => candidate.id === "buik");

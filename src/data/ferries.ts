@@ -422,13 +422,19 @@ function makeDeparture(runtime: RouteRuntime, side: 0 | 1, utcMs: number, nowMs:
 // ---------------------------------------------------------------------------
 // Schedule meta
 
-export function getScheduleMeta(): FerryScheduleMeta {
+export function getScheduleMeta(routeId?: string): FerryScheduleMeta {
   const incomingMeta = ferryScheduleData?.meta;
   const source = typeof incomingMeta?.source === "string" && incomingMeta.source.trim().length > 0
     ? incomingMeta.source.trim()
     : FALLBACK_SCHEDULE_META.source;
   const parsedLastUpdated = Date.parse(typeof incomingMeta?.lastUpdated === "string" ? incomingMeta.lastUpdated : "");
-  const parsedLastChecked = Date.parse(typeof incomingMeta?.lastChecked === "string" ? incomingMeta.lastChecked : "");
+  // A legacy snapshot has a board sample window but cannot prove a particular
+  // line was present in the last attempted refresh. Don't give it a route date.
+  const routeChecks = incomingMeta?.routeChecks;
+  const stamp = routeId && routeChecks ? routeChecks[routeId] : undefined;
+  const sampleWindow = routeId && routeChecks ? stamp?.window : incomingMeta?.window;
+  const rawChecked = routeId ? stamp?.lastChecked : incomingMeta?.lastChecked;
+  const parsedLastChecked = Date.parse(typeof rawChecked === "string" ? rawChecked : "");
   const refreshCadence = incomingMeta?.refreshCadence === "daily" || incomingMeta?.refreshCadence === "weekly"
     ? incomingMeta.refreshCadence
     : FALLBACK_SCHEDULE_META.refreshCadence;
@@ -439,10 +445,9 @@ export function getScheduleMeta(): FerryScheduleMeta {
   return {
     source,
     lastUpdated,
-    // Older files have no lastChecked; the content date is the best lower bound.
-    lastChecked: Number.isFinite(parsedLastChecked) ? new Date(parsedLastChecked).toISOString() : lastUpdated,
+    ...(Number.isFinite(parsedLastChecked) ? { lastChecked: new Date(parsedLastChecked).toISOString() } : {}),
     refreshCadence,
-    ...(incomingMeta?.window ? { window: incomingMeta.window } : {}),
+    ...(sampleWindow ? { window: sampleWindow } : {}),
   };
 }
 

@@ -64,7 +64,6 @@ export default function DockDepartures({
 }: DockDeparturesProps) {
   const now = useNow(10_000);
   const title = useRef<HTMLHeadingElement>(null);
-  const sampleWindow = getScheduleMeta().window;
   useEffect(() => { title.current?.focus({ preventScroll: true }); }, []);
 
   const blocks = useMemo(() => getBlocks(station, now), [station, now]);
@@ -108,6 +107,7 @@ export default function DockDepartures({
         <ScheduleNotice now={now} />
         {travel && <StationVerdictNote info={travel} />}
         {blocks.map(({ route, dockId, destination, result }) => {
+          const sampleWindow = getScheduleMeta(route.id).window;
           const currentCaution = holidayCaution(route.code, now);
           const offline = route.status === "offline";
           const estimated = result.scheduleSource === "estimated";
@@ -153,6 +153,9 @@ export default function DockDepartures({
 
               <div className="relative z-10">
                 {noMoreToday && <p className="mb-1 text-xs font-semibold">No more scheduled today.</p>}
+                {!offline && !currentCaution && !estimated && outsideSampleWindow(sampleWindow, now) && (
+                  <p className="mb-1 text-xs font-semibold">No verified sample for this line today.</p>
+                )}
                 {offline ? (
                   <p className="text-xs font-semibold">Saved timetable marks this route out of service. Check GVB.</p>
                 ) : currentCaution ? (
