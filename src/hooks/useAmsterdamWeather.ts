@@ -61,8 +61,9 @@ async function fetchAmsterdamWeather(signal?: AbortSignal): Promise<AmsterdamWea
   };
 }
 
-export function useAmsterdamWeather() {
+export function useAmsterdamWeather(enabled = true) {
   return useQuery({
+    enabled,
     queryKey: ["amsterdam-weather"],
     queryFn: ({ signal }) => fetchAmsterdamWeather(signal),
     staleTime: 10 * 60 * 1000,

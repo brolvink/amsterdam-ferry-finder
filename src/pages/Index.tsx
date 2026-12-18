@@ -1,5 +1,6 @@
 import { useState, useCallback, useEffect, useMemo, useRef, type CSSProperties } from "react";
-import FerryMap from "@/components/FerryMap";
+import { lazy, Suspense } from "react";
+const FerryMap = lazy(() => import("@/components/FerryMap"));
 import FerrySchedule from "@/components/FerrySchedule";
 import DockDepartures from "@/components/DockDepartures";
 import HudOverlay from "@/components/HudOverlay";
@@ -36,7 +37,8 @@ const Index = () => {
   const themeMode = parseThemeMode(storedThemeMode);
   const [storedFavorite, setStoredFavorite] = usePreference(PREFERENCE_KEYS.favorite);
   const favorite = parseFavorite(storedFavorite);
-  const { data: weather } = useAmsterdamWeather();
+  const [mapRequested, setMapRequested] = useState(false);
+  const { data: weather } = useAmsterdamWeather(mapRequested);
   const { status: locationStatus, position, start: startLocation, stop: stopLocation } = useUserLocation();
 
   const selectedRoute = selection?.kind === "route" ? (ferryRoutes.find((route) => route.id === selection.id) ?? null) : null;
@@ -184,7 +186,7 @@ const Index = () => {
       )}
       style={{ minHeight: "100svh", height: "100dvh" }}
     >
-      <FerryMap
+      {mapRequested && <Suspense fallback={<p role="status">Loading map…</p>}><FerryMap
         onSelectRoute={selectRoute}
         onSelectStation={selectStation}
         selectedRouteId={selectedRoute?.id ?? null}
@@ -192,7 +194,7 @@ const Index = () => {
         favoriteStationId={favoriteStationId}
         userLocation={position}
         isNight={isNight}
-      />
+      /></Suspense>}
       <div
         className={cn(
           "ac-atmosphere",
@@ -210,6 +212,8 @@ const Index = () => {
       </div>
 
       <HudOverlay
+        onOpenMap={() => setMapRequested(true)}
+        weatherEnabled={mapRequested}
         onSelectRoute={selectRoute}
         showDepartures={!selection}
         themeMode={themeMode}
