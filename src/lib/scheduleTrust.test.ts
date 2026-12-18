@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { getDockDepartures } from "@/data/ferries";
-import { holidayCaution, noMoreScheduledToday, outsideSampleWindow } from "./scheduleTrust";
+import { departureHolidayCaution, holidayCaution, noMoreScheduledToday, outsideDepartureSample, outsideSampleWindow } from "./scheduleTrust";
 
 describe("typical schedule trust", () => {
   it("has exceptions for the announced dates and relevant GVB public codes only", () => {
@@ -24,6 +24,23 @@ describe("typical schedule trust", () => {
     const christmasEve = Date.parse("2026-12-24T22:52:00Z");
     const nextIsChristmas = { ...f6, next: { ...f6.next!, timestamp: Date.parse("2026-12-24T23:15:00Z") } };
     expect(noMoreScheduledToday(nextIsChristmas, "F4", sample, christmasEve)).toBe(false);
+  });
+
+  it("does not imply confidence for a carry-in from before the sample", () => {
+    const now = Date.parse("2026-12-13T23:01:00Z");
+    const sample = { from: "2026-12-14", to: "2027-01-03" };
+    const f3 = getDockDepartures("f1", "cs-buik", { now, count: 4 })!;
+    const carryIn = f3.departures.find((departure) => departure.label === "00:06");
+    expect(carryIn).toMatchObject({ dateKey: "2026-12-14", serviceDateKey: "2026-12-13" });
+    expect(outsideDepartureSample(sample, carryIn!)).toBe(true);
+    expect(outsideDepartureSample({ ...sample, from: "2026-12-13" }, carryIn!)).toBe(false);
+  });
+
+  it("treats a next-day leg from an exception service date as holiday service", () => {
+    const carryIn = { timestamp: Date.parse("2026-12-26T23:06:00Z"), serviceDateKey: "2026-12-26" };
+    expect(holidayCaution("F3", carryIn.timestamp)).toBeNull();
+    expect(departureHolidayCaution("F3", carryIn)).toContain("Christmas");
+    expect(departureHolidayCaution("F3", { ...carryIn, serviceDateKey: "2026-12-27" })).toBeNull();
   });
 
   it("checks a sample window by Amsterdam civil day, not the visitor's time zone", () => {

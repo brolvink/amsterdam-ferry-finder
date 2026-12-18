@@ -13,6 +13,8 @@ import {
   synthesizeWeek,
   parseFrequencyMinutes,
   weekFromStoredTimetable,
+  wallDayToDateKey,
+  type RawDeparture,
   type WeekTable,
 } from "@/data/timetable";
 
@@ -85,6 +87,8 @@ export interface FerryDeparture {
   minutesUntil: number;
   /** Amsterdam calendar date of the departure, YYYY-MM-DD. */
   dateKey: string;
+  /** The source Amsterdam service day; may differ after midnight. */
+  serviceDateKey: string;
   /** Amsterdam calendar days after `now` (0 = today, 1 = tomorrow, ...). */
   dayOffset: number;
 }
@@ -405,7 +409,8 @@ function toMs(now: Date | number | undefined): number {
   return typeof now === "number" ? now : now.getTime();
 }
 
-function makeDeparture(runtime: RouteRuntime, side: 0 | 1, utcMs: number, nowMs: number): FerryDeparture {
+function makeDeparture(runtime: RouteRuntime, side: 0 | 1, raw: RawDeparture, nowMs: number): FerryDeparture {
+  const { utcMs, serviceDay } = raw;
   return {
     routeId: runtime.route.id,
     dockId: runtime.route.docks[side].id,
@@ -415,6 +420,7 @@ function makeDeparture(runtime: RouteRuntime, side: 0 | 1, utcMs: number, nowMs:
     label: formatAmsterdamTime(utcMs),
     minutesUntil: Math.max(0, Math.ceil((utcMs - nowMs) / MINUTE_MS)),
     dateKey: amsterdamDateKey(utcMs),
+    serviceDateKey: wallDayToDateKey(serviceDay),
     dayOffset: amsterdamDayOffset(nowMs, utcMs),
   };
 }
@@ -422,13 +428,19 @@ function makeDeparture(runtime: RouteRuntime, side: 0 | 1, utcMs: number, nowMs:
 // ---------------------------------------------------------------------------
 // Schedule meta
 
-export function getScheduleMeta(): FerryScheduleMeta {
+export function getScheduleMeta(routeId?: string): FerryScheduleMeta {
   const incomingMeta = ferryScheduleData?.meta;
   const source = typeof incomingMeta?.source === "string" && incomingMeta.source.trim().length > 0
     ? incomingMeta.source.trim()
     : FALLBACK_SCHEDULE_META.source;
   const parsedLastUpdated = Date.parse(typeof incomingMeta?.lastUpdated === "string" ? incomingMeta.lastUpdated : "");
-  const parsedLastChecked = Date.parse(typeof incomingMeta?.lastChecked === "string" ? incomingMeta.lastChecked : "");
+  // A legacy snapshot has a board sample window but cannot prove a particular
+  // line was present in the last attempted refresh. Don't give it a route date.
+  const routeChecks = incomingMeta?.routeChecks;
+  const stamp = routeId && routeChecks ? routeChecks[routeId] : undefined;
+  const sampleWindow = routeId && routeChecks ? stamp?.window : incomingMeta?.window;
+  const rawChecked = routeId ? stamp?.lastChecked : incomingMeta?.lastChecked;
+  const parsedLastChecked = Date.parse(typeof rawChecked === "string" ? rawChecked : "");
   const refreshCadence = incomingMeta?.refreshCadence === "daily" || incomingMeta?.refreshCadence === "weekly"
     ? incomingMeta.refreshCadence
     : FALLBACK_SCHEDULE_META.refreshCadence;
@@ -439,10 +451,9 @@ export function getScheduleMeta(): FerryScheduleMeta {
   return {
     source,
     lastUpdated,
-    // Older files have no lastChecked; the content date is the best lower bound.
-    lastChecked: Number.isFinite(parsedLastChecked) ? new Date(parsedLastChecked).toISOString() : lastUpdated,
+    ...(Number.isFinite(parsedLastChecked) ? { lastChecked: new Date(parsedLastChecked).toISOString() } : {}),
     refreshCadence,
-    ...(incomingMeta?.window ? { window: incomingMeta.window } : {}),
+    ...(sampleWindow ? { window: sampleWindow } : {}),
   };
 }
 
@@ -473,7 +484,7 @@ export function getDockDepartures(
   // An explicit out-of-service status takes precedence over both stored times
   // and a synthesized frequency estimate.
   const raw = runtime.route.status === "offline" ? [] : findUpcomingDepartures(runtime.weeks[side], nowMs, count);
-  const all = raw.map((departure) => makeDeparture(runtime, side, departure.utcMs, nowMs));
+  const all = raw.map((departure) => makeDeparture(runtime, side, departure, nowMs));
   const next = all[0] ?? null;
 
   return {
@@ -523,7 +534,7 @@ export function getRouteServiceStatus(routeId: string, now?: Date | number): Rou
   let next: FerryDeparture | null = null;
   for (const side of [0, 1] as const) {
     const [raw] = findUpcomingDepartures(runtime.weeks[side], nowMs, 1);
-    if (raw && (!next || raw.utcMs < next.timestamp)) next = makeDeparture(runtime, side, raw.utcMs, nowMs);
+    if (raw && (!next || raw.utcMs < next.timestamp)) next = makeDeparture(runtime, side, raw, nowMs);
   }
   return {
     routeId,

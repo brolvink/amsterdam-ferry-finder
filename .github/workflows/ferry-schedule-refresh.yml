@@ -2,8 +2,8 @@ name: Refresh Ferry Schedule
 
 on:
   schedule:
-    # Mondays 04:00 UTC. Every successful run commits (meta.lastChecked changes), which also
-    # keeps the repository active so GitHub does not disable this schedule after 60 days.
+    # Mondays 04:00 UTC. A successful line changes meta.routeChecks, so partial runs
+    # can also keep the repository active without advancing the board-wide timestamp.
     - cron: "0 4 * * 1"
   workflow_dispatch:
 

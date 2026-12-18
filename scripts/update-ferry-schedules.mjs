@@ -10,8 +10,8 @@
 //
 // Failure handling: a route that fails (network, unexpected stop, implausible data) keeps its
 // existing data from the current file. If every route fails, nothing is written and the
-// script exits non-zero. meta.lastChecked is set on every successful run, meta.lastUpdated
-// only when timetable content changed.
+// script exits non-zero. Only successful lines get a new check window. The board-wide
+// check advances only after every line succeeds; lastUpdated tracks timetable content.
 //
 // Env:
 //   PLAYWRIGHT_CHROMIUM_EXECUTABLE  optional path to a Chromium binary (when the Playwright-
@@ -21,6 +21,7 @@ import { readFile, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { chromium } from "playwright";
+import { buildRefreshMetadata } from "./ferry-refresh-metadata.mjs";
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -113,8 +114,10 @@ export interface FerryScheduleMeta {
   source: string;
   /** When the timetable content last changed. */
   lastUpdated: string;
-  /** When the updater last successfully checked GVB (set on every successful run). */
+  /** When the entire board was last successfully checked. */
   lastChecked?: string;
+  /** Independent sample provenance. Retained lines never inherit another line’s check. */
+  routeChecks?: Record<string, { lastChecked: string; window: { from: string; to: string } }>;
   refreshCadence: "daily" | "weekly";
   /** Calendar dates (Amsterdam) the timetable was sampled from. */
   window?: { from: string; to: string };
@@ -572,17 +575,16 @@ async function main() {
   const nowIso = new Date().toISOString();
   const contentChanged =
     JSON.stringify(routes) !== JSON.stringify(currentData.routes) || currentData.meta?.source !== SOURCE_LABEL;
-  const allFresh = fetched.size === ROUTES.length;
-
   const nextData = {
-    meta: {
+    meta: buildRefreshMetadata({
+      previous: currentData.meta,
+      routeIds: ROUTES.map((route) => route.id),
+      fetchedIds: new Set(fetched.keys()),
+      window,
+      checkedAt: nowIso,
       source: SOURCE_LABEL,
-      lastUpdated: contentChanged ? nowIso : (currentData.meta?.lastUpdated ?? nowIso),
-      lastChecked: nowIso,
-      refreshCadence: "weekly",
-      // Only claim the new sampling window when every route was refreshed from it.
-      window: allFresh ? { from: window.from, to: window.to } : (currentData.meta?.window ?? { from: window.from, to: window.to }),
-    },
+      contentChanged,
+    }),
     routes,
   };
 
@@ -590,7 +592,7 @@ async function main() {
   for (const route of routes) console.log(`  ${fetched.has(route.id) ? "fresh" : "KEPT "} ${describeRoute(route)}`);
   console.log(
     `${contentChanged ? "Timetable content changed" : "No timetable changes"}; ` +
-      `${fetched.size}/${ROUTES.length} routes refreshed; lastChecked=${nowIso}.`
+      `${fetched.size}/${ROUTES.length} routes refreshed; whole board last checked: ${nextData.meta.lastChecked ?? "unknown"}.`
   );
 }
 

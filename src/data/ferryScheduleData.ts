@@ -6,8 +6,10 @@ export interface FerryScheduleMeta {
   source: string;
   /** When the timetable content last changed. */
   lastUpdated: string;
-  /** When the updater last successfully checked GVB (set on every successful run). */
+  /** When the entire board was last successfully checked. */
   lastChecked?: string;
+  /** Independent sample provenance. Retained lines never inherit another line’s check. */
+  routeChecks?: Record<string, { lastChecked: string; window: { from: string; to: string } }>;
   refreshCadence: "daily" | "weekly";
   /** Calendar dates (Amsterdam) the timetable was sampled from. */
   window?: { from: string; to: string };

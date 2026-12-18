@@ -86,7 +86,7 @@ function pad2(value: number): string {
   return value < 10 ? `0${value}` : String(value);
 }
 
-function wallDayToDateKey(wallDay: number): string {
+export function wallDayToDateKey(wallDay: number): string {
   const date = new Date(wallDay * DAY_MS);
   return `${date.getUTCFullYear()}-${pad2(date.getUTCMonth() + 1)}-${pad2(date.getUTCDate())}`;
 }

@@ -120,10 +120,13 @@ describe("stations", () => {
 });
 
 describe("schedule meta", () => {
-  it("exposes lastChecked separately from lastUpdated", () => {
+  it("does not substitute the timetable content date for an unknown full-board check", () => {
     const meta = getScheduleMeta();
     expect(Number.isFinite(Date.parse(meta.lastUpdated))).toBe(true);
-    expect(Number.isFinite(Date.parse(meta.lastChecked))).toBe(true);
-    expect(Date.parse(meta.lastChecked)).toBeGreaterThanOrEqual(Date.parse(meta.lastUpdated));
+    // A partial refresh may update content without checking the full board.
+    // The full-board check can predate the change or be unknown.
+    if (meta.lastChecked !== undefined) expect(Number.isFinite(Date.parse(meta.lastChecked))).toBe(true);
+    const unknown = getScheduleMeta("no-such-route");
+    expect(unknown.lastChecked).toBeUndefined();
   });
 });

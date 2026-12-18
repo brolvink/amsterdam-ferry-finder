@@ -10,7 +10,7 @@ import CardActions from "@/components/CardActions";
 import ScheduleNotice from "@/components/ScheduleNotice";
 import { useNow } from "@/hooks/useNow";
 import { describeSailingTime, formatCountdown } from "@/lib/countdown";
-import { holidayCaution, noMoreScheduledToday, outsideSampleWindow } from "@/lib/scheduleTrust";
+import { departureHolidayCaution, holidayCaution, noMoreScheduledToday, outsideDepartureSample } from "@/lib/scheduleTrust";
 import { buildShareUrl } from "@/lib/selection";
 
 interface FerryScheduleProps {
@@ -28,8 +28,8 @@ function SailingRows({
   return (
     <ul className="mt-1 text-xs text-card-foreground space-y-1">
       {times.map((departure, i) => {
-        const exception = holidayCaution(route.code, departure.timestamp);
-        const outside = outsideSampleWindow(sampleWindow, departure.timestamp);
+        const exception = departureHolidayCaution(route.code, departure);
+        const outside = outsideDepartureSample(sampleWindow, departure);
         return (
           <li key={departure.timestamp} className="flex items-baseline flex-wrap gap-x-2">
             {!later && <span className="font-semibold">{i === 0 ? "Next" : "Then"}</span>}
@@ -49,7 +49,7 @@ function SailingRows({
 export default function FerrySchedule({ route, onClose, isFavorite, onToggleFavorite }: FerryScheduleProps) {
   const now = useNow(10_000);
   const title = useRef<HTMLHeadingElement>(null);
-  const { window: sampleWindow } = getScheduleMeta();
+  const { window: sampleWindow } = getScheduleMeta(route.id);
   const offline = route.status === "offline";
   const caution = offline ? null : holidayCaution(route.code, now);
   useEffect(() => { title.current?.focus({ preventScroll: true }); }, []);
@@ -72,7 +72,7 @@ export default function FerrySchedule({ route, onClose, isFavorite, onToggleFavo
         />
       </div>
       <div className="p-3 space-y-2.5">
-        <ScheduleNotice now={now} estimated={route.scheduleSource === "estimated"} offline={offline} caution={caution} />
+        <ScheduleNotice now={now} routeId={route.id} estimated={route.scheduleSource === "estimated"} offline={offline} caution={caution} />
         {route.docks.map((dock, index) => {
           const other = route.docks[index === 0 ? 1 : 0];
           const origin = getStationForDock(dock.id)?.name ?? dock.name;

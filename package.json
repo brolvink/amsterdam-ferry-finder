@@ -9,7 +9,7 @@
     "build:dev": "vite build --mode development",
     "lint": "eslint .",
     "preview": "vite preview",
-    "test": "vitest run",
+    "test": "node --test scripts/ferry-refresh-metadata.test.mjs && vitest run",
     "test:watch": "vitest",
     "update:ferry-schedules": "node scripts/update-ferry-schedules.mjs"
   },

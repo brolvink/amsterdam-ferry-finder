@@ -16,7 +16,7 @@ import ScheduleNotice from "@/components/ScheduleNotice";
 import { useNow } from "@/hooks/useNow";
 import type { UserLocation } from "@/hooks/useUserLocation";
 import { describeSailingTime } from "@/lib/countdown";
-import { holidayCaution, noMoreScheduledToday, outsideSampleWindow } from "@/lib/scheduleTrust";
+import { departureHolidayCaution, holidayCaution, noMoreScheduledToday, outsideDepartureSample, outsideSampleWindow } from "@/lib/scheduleTrust";
 import { findNearestStation, getCatchVerdict, type NearestStation } from "@/lib/geo";
 import { buildShareUrl } from "@/lib/selection";
 
@@ -64,7 +64,6 @@ export default function DockDepartures({
 }: DockDeparturesProps) {
   const now = useNow(10_000);
   const title = useRef<HTMLHeadingElement>(null);
-  const sampleWindow = getScheduleMeta().window;
   useEffect(() => { title.current?.focus({ preventScroll: true }); }, []);
 
   const blocks = useMemo(() => getBlocks(station, now), [station, now]);
@@ -108,16 +107,17 @@ export default function DockDepartures({
         <ScheduleNotice now={now} />
         {travel && <StationVerdictNote info={travel} />}
         {blocks.map(({ route, dockId, destination, result }) => {
+          const sampleWindow = getScheduleMeta(route.id).window;
           const currentCaution = holidayCaution(route.code, now);
           const offline = route.status === "offline";
           const estimated = result.scheduleSource === "estimated";
           const reachEstimate = !estimated && !offline && !currentCaution && !outsideSampleWindow(sampleWindow, now) ? travel : null;
           const noMoreToday = !offline && noMoreScheduledToday(result, route.code, sampleWindow, now);
-          const departures = result.departures.filter((departure) => !holidayCaution(route.code, departure.timestamp));
+          const departures = result.departures.filter((departure) => !departureHolidayCaution(route.code, departure));
           const missingHolidayTimes = departures.length !== result.departures.length;
           const catchIndex = reachEstimate
             ? departures.findIndex((departure) => {
-                if (outsideSampleWindow(sampleWindow, departure.timestamp)) return false;
+                if (outsideDepartureSample(sampleWindow, departure)) return false;
                 const ms = departure.timestamp - now;
                 return (
                   getCatchVerdict(ms, reachEstimate.walkMinutes) !== "too-late" ||
@@ -153,6 +153,9 @@ export default function DockDepartures({
 
               <div className="relative z-10">
                 {noMoreToday && <p className="mb-1 text-xs font-semibold">No more scheduled today.</p>}
+                {!offline && !currentCaution && !estimated && outsideSampleWindow(sampleWindow, now) && (
+                  <p className="mb-1 text-xs font-semibold">No verified sample for this line today.</p>
+                )}
                 {offline ? (
                   <p className="text-xs font-semibold">Saved timetable marks this route out of service. Check GVB.</p>
                 ) : currentCaution ? (
@@ -161,7 +164,7 @@ export default function DockDepartures({
                   <ul className="space-y-0.5">
                     {departures.map((departure, i) => {
                       const ms = departure.timestamp - now;
-                      const outside = outsideSampleWindow(sampleWindow, departure.timestamp);
+                      const outside = outsideDepartureSample(sampleWindow, departure);
                       const verdicts: DepartureVerdicts | null = reachEstimate && !outside
                         ? {
                             walk: getCatchVerdict(ms, reachEstimate.walkMinutes),
@@ -186,8 +189,8 @@ export default function DockDepartures({
                 ) : (
                   <p className="rounded-lg border border-border/60 bg-background/20 px-2.5 py-2 text-xs font-semibold text-muted-foreground">
                     {!result.next ? "Schedule unavailable here. Check GVB."
-                      : holidayCaution(route.code, result.next.timestamp) ? "Holiday service: check GVB."
-                        : `${estimated ? "Next estimated departure" : "Next typical departure"} ${describeSailingTime(result.next)}.`}
+                      : departureHolidayCaution(route.code, result.next) ? "Holiday service: check GVB."
+                        : `${estimated ? "Next estimated departure" : "Next typical departure"} ${describeSailingTime(result.next)}${!estimated && outsideDepartureSample(sampleWindow, result.next) ? " (outside sample; check GVB)" : ""}.`}
                   </p>
                 )}
                 {!currentCaution && missingHolidayTimes && departures.length > 0 && (
