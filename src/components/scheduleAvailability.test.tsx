@@ -9,7 +9,15 @@ vi.mock("@/data/ferryScheduleData", async (importOriginal) => {
   return {
     default: {
       ...schedule,
-      meta: { ...schedule.meta, window: { from: "2026-12-14", to: "2027-01-03" } },
+      meta: {
+        ...schedule.meta,
+        window: { from: "2026-12-14", to: "2027-01-03" },
+        // The fixed test date must also be in the per-route sample, since
+        // live refreshes advance those windows independently.
+        routeChecks: Object.fromEntries(Object.keys(schedule.meta.routeChecks ?? {}).map((id) => [
+          id, { lastChecked: "2026-12-14T10:00:00Z", window: { from: "2026-12-14", to: "2027-01-03" } },
+        ])),
+      },
       routes: schedule.routes.map((row) => row.id === "f1" ? { ...row, status: "offline" }
         : row.id === "f4" ? { ...row, timetable: undefined } : row),
     },

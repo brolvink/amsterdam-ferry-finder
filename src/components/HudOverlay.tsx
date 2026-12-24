@@ -210,19 +210,14 @@ export default function HudOverlay({
           <div className="divide-y divide-amber-100/15">{sortedFerryRoutes.map((route) => (
             <RouteSlot key={route.id} route={route} onSelect={handleRouteClick} />
           ))}</div>
-          <p className="px-2 pt-1.5 pb-0.5 text-[11px] text-amber-100/75">Boat icons are illustrative, not live positions.</p>
         </section>
       )}
-      {(!boardOpen || !showDepartures) && (
-        <div className="mt-2.5 self-end flex flex-col items-end gap-1">
-          {showDepartures && (
-            <button id="open-departures" type="button" onClick={toggleBoard}
-              className="pointer-events-auto wood-panel-dark min-h-11 px-4 font-display font-bold text-amber-50">
-              Departures ↗
-            </button>
-          )}
-          <p className="wood-panel-dark px-2 py-1 text-[11px] text-amber-100/85">Boat icons are illustrative, not live positions.</p>
-        </div>
+      {showDepartures && !boardOpen && (
+        <button id="open-departures" type="button" onClick={toggleBoard}
+          className="pointer-events-auto wood-panel-dark !absolute min-h-11 px-4 font-display font-bold text-amber-50 focus-visible:outline focus-visible:outline-2 focus-visible:outline-amber-200"
+          style={{ right: "calc(env(safe-area-inset-right) + 0.75rem)", bottom: "calc(env(safe-area-inset-bottom) + 1.75rem)" }}>
+          Departures
+        </button>
       )}
 
     </div>
