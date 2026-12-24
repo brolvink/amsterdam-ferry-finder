@@ -84,12 +84,21 @@ async function exercise(browser, width, height, timezoneId) {
   await page.getByRole("button", { name: "Close Ferry F6 card" }).tap();
   await board.getByRole("button", { name: "View map" }).tap();
   await page.locator(".leaflet-container").waitFor();
-  const open = page.getByRole("button", { name: "Departures ↗" });
+  const open = page.getByRole("button", { name: "Departures", exact: true });
   await open.waitFor();
   assert.equal(await board.count(), 0);
-  await page.getByText("Boat icons are illustrative, not live positions.").waitFor();
+  assert.equal(await page.getByText("Boat icons are illustrative, not live positions.").count(), 0);
+  assert.equal(await open.evaluate((el) => document.activeElement === el), true);
+  const openRect = await open.boundingBox();
+  const credits = await page.locator(".leaflet-control-attribution").boundingBox();
+  assert(openRect && credits, "Departures and map attribution must both be visible");
+  assert(openRect.x + openRect.width >= width - 24 && openRect.y + openRect.height >= height - 64, "Departures belongs in the bottom-right corner");
+  assert(openRect.y + openRect.height <= credits.y, "Departures must not cover map attribution");
+  assert(openRect.height >= 44, "Departures needs a touch-sized target");
+  if (process.env.FERRY_MOBILE_SCREENSHOTS) await page.screenshot({path: `/tmp/ferry-map-${width}.png`});
   await open.tap();
   await board.waitFor();
+  assert.equal(await board.getByRole("heading", { name: "Departures" }).evaluate((el) => document.activeElement === el), true);
 
   await page.clock.setFixedTime(holiday);
   await page.reload({ waitUntil: 'domcontentloaded' });
